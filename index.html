@@ -272,15 +272,15 @@
       </div>
       <div class="card done">
         <div id="vDone" class="value">0</div>
-        <div class="label">Done hari ini</div>
+        <div class="label">Done siklus ini</div>
       </div>
       <div class="card failed">
         <div id="vFailed" class="value">0</div>
-        <div class="label">Gagal hari ini</div>
+        <div class="label">Gagal siklus ini</div>
       </div>
       <div class="card reward">
-        <div id="vReward" class="value">$0.00</div>
-        <div class="label">Reward hari ini</div>
+        <div id="vReward" class="value">$0.0000</div>
+        <div class="label">Reward siklus ini (05:00 WIB)</div>
       </div>
     </section>
 
@@ -346,10 +346,16 @@
           .replace(/"/g, "&quot;");
       }
 
-      function startOfTodayIso() {
-        const d = new Date();
-        d.setHours(0, 0, 0, 0);
-        return d.toISOString();
+      // Sama dengan bot & worker: siklus 05:00 WIB -> 05:00 WIB berikutnya
+      // (WIB = UTC+7 tetap, tidak tergantung timezone browser/HP).
+      function startOfCycleIso(nowMs = Date.now()) {
+        const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+        const wib = new Date(nowMs + WIB_OFFSET_MS);
+        let startMs =
+          Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate(), 5, 0, 0, 0) -
+          WIB_OFFSET_MS;
+        if (startMs > nowMs) startMs -= 24 * 60 * 60 * 1000;
+        return new Date(startMs).toISOString();
       }
 
       async function sb(path) {
@@ -407,7 +413,7 @@
 
           const tdResult = document.createElement("td");
           if (row.status === "done") {
-            tdResult.textContent = `$${Number(row.reward || 0).toFixed(2)}`;
+            tdResult.textContent = `$${Number(row.reward || 0).toFixed(4)}`;
             tdResult.style.color = "#86efac";
           } else if (row.status === "failed") {
             tdResult.className = "error-text";
@@ -450,13 +456,13 @@
         $("vProcessing").textContent = summary.processing;
         $("vDone").textContent = summary.done;
         $("vFailed").textContent = summary.failed;
-        $("vReward").textContent = `$${summary.reward.toFixed(2)}`;
+        $("vReward").textContent = `$${summary.reward.toFixed(4)}`;
       }
 
       async function refresh() {
         if (loading) return;
         loading = true;
-        const since = encodeURIComponent(startOfTodayIso());
+        const since = encodeURIComponent(startOfCycleIso());
 
         try {
           const [rows, pending, processing, doneRows, failedRows] = await Promise.all([
@@ -477,7 +483,7 @@
             processing: (processing || []).length,
             done: (doneRows || []).length,
             failed: (failedRows || []).length,
-            reward: Math.round(reward * 100) / 100,
+            reward: Math.round(reward * 10000) / 10000,
           });
 
           renderRows(rows || []);
